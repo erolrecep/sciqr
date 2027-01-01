@@ -8,7 +8,8 @@ A zero-dependency **ISO C17** QR Code Model 2 (Versions 1–40, EC levels L/M/Q/
 | :--- | :--- | :--- |
 | **Live Browser App (C17 WebAssembly)** | https://erolrecep.github.io/sciqr/app/ | Always-on, zero cold starts, 100% client-side (`libsciqr.wasm`). Files never leave your device. |
 | **Illustrated Technical Blog** | https://erolrecep.github.io/sciqr/ | Story of the QR code (1994–present), interactive Version 2 anatomy SVG, 7-stage pipeline, and live telemetry. |
-| **Hugging Face Spaces (Flask + Docker)** | https://huggingface.co/spaces/erolrecep/sciqr | Full server-side Flask + `libsciqr.so` + Pillow workbench including hosted full-res links. *(Deploy once with `hf auth login && make deploy-hf`.)* |
+| **Hugging Face Spaces (Static WASM)** | https://huggingface.co/spaces/erolrecep/sciqr | Free Static Space running `libsciqr.wasm` directly in-browser (direct URL: https://erolrecep-sciqr.static.hf.space). |
+| **Flask + Docker Self-Host / Render / HF PRO** | `Dockerfile` | Full server-side Flask + `libsciqr.so` + Pillow workbench including hosted full-res links (`make docker-run` or `HF_SDK=docker make deploy-hf`). |
 
 ## Components
 
@@ -64,9 +65,12 @@ node tests/test_wasm.mjs
 make docker-build
 make docker-run
 
-# Upload Docker Space to Hugging Face (https://huggingface.co/spaces/erolrecep/sciqr)
+# Upload free Static WASM Space to Hugging Face (https://huggingface.co/spaces/erolrecep/sciqr)
 hf auth login
 make deploy-hf
+
+# Optional: upload Docker Flask Space (requires Hugging Face PRO)
+HF_SDK=docker make deploy-hf
 ```
 
 ## Verification
