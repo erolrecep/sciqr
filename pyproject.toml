@@ -16,6 +16,9 @@ dependencies = [
 dev = [
     "pytest>=8.0",
 ]
+deploy = [
+    "gunicorn>=22.0",
+]
 
 [project.scripts]
 sciqr-py = "sciqr.cli:main"

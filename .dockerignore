@@ -1,0 +1,16 @@
+.git
+.venv
+build
+web_uploads
+web_wasm
+blog
+tests
+scripts
+spaces
+__pycache__
+*.pyc
+.pytest_cache
+*.egg-info
+.DS_Store
+*_qr.png
+qr_output.png

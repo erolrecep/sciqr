@@ -78,10 +78,12 @@ def _build_payload_preview(prepared: PreparedInput) -> str:
 
 def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     app = Flask(__name__)
-    default_uploads = Path(__file__).resolve().parents[3] / "web_uploads"
+    default_uploads = os.environ.get("UPLOAD_FOLDER") or str(
+        Path(__file__).resolve().parents[3] / "web_uploads"
+    )
     app.config.from_mapping(
         MAX_CONTENT_LENGTH=16 * 1024 * 1024,  # 16 MiB
-        UPLOAD_FOLDER=str(default_uploads),
+        UPLOAD_FOLDER=default_uploads,
     )
     if test_config:
         app.config.update(test_config)

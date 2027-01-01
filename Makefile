@@ -34,7 +34,7 @@ SHARED_LIB := $(BUILD_DIR)/libsciqr.$(LIB_EXT)
 CLI_BIN    := $(BUILD_DIR)/sciqr
 TEST_BIN   := $(BUILD_DIR)/test_c_qr
 
-.PHONY: all clean test test-sanitizers verify-macos venv web sync-github help
+.PHONY: all clean test test-sanitizers verify-macos wasm docker-build docker-run deploy-hf venv web sync-github help
 
 all: $(SHARED_LIB) $(CLI_BIN)
 
@@ -78,6 +78,25 @@ web: $(SHARED_LIB)
 sync-github:
 	./scripts/sync_to_github.sh "$(MSG)"
 
+wasm:
+	mkdir -p web_wasm
+	docker run --rm -v "$(CURDIR):/src" -w /src emscripten/emsdk \
+		emcc -std=c17 -O3 -I c/include \
+			c/src/qr_tables.c c/src/qr_encode.c c/src/png_writer.c c/src/sha256.c c/src/sciqr_wasm.c \
+			-sMODULARIZE=1 -sEXPORT_ES6=1 -sALLOW_MEMORY_GROWTH=1 -sENVIRONMENT='web,node' \
+			-sEXPORTED_FUNCTIONS='["_sciqr_wasm_alloc","_sciqr_wasm_free","_sciqr_wasm_max_capacity","_sciqr_wasm_sha256_hex","_sciqr_wasm_encode","_sciqr_wasm_png_ptr","_sciqr_wasm_png_len","_sciqr_wasm_report_json","_sciqr_wasm_version"]' \
+			-sEXPORTED_RUNTIME_METHODS='["UTF8ToString","HEAPU8"]' \
+			-o web_wasm/sciqr_wasm.js
+
+docker-build:
+	docker build -t sciqr-hf:latest .
+
+docker-run: docker-build
+	docker run --rm -p 7860:7860 sciqr-hf:latest
+
+deploy-hf:
+	./scripts/deploy_hf_space.sh "$(SPACE_ID)"
+
 clean:
 	rm -rf $(BUILD_DIR)
 
@@ -89,5 +108,9 @@ help:
 	@echo "  make verify-macos     Verify 160+ QR PNGs with Apple CoreImage oracle"
 	@echo "  make venv             Create .venv via uv sync (flask, pillow, pytest)"
 	@echo "  make web              Launch Flask web interface on http://127.0.0.1:5050"
+	@echo "  make wasm             Compile C17 core to WebAssembly via Docker emsdk"
+	@echo "  make docker-build     Build Hugging Face Spaces Docker image locally"
+	@echo "  make docker-run       Run Docker Space image on http://127.0.0.1:7860"
+	@echo "  make deploy-hf        Upload Docker Space to Hugging Face (requires hf auth login)"
 	@echo "  make sync-github      Mirror to standalone clone and push (optional MSG=...)"
 	@echo "  make clean            Remove build artifacts"
