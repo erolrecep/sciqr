@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sciqr"
+version = "1.0.0"
+description = "Scientific QR code generator CLI and Flask workbench powered by an ISO C17 core."
+requires-python = ">=3.10"
+dependencies = [
+    "flask>=3.0",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+sciqr-py = "sciqr.cli:main"
+sciqr-web = "sciqr.web.app:main"
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.setuptools.package-data]
+"sciqr.web" = ["templates/*.html", "static/*"]

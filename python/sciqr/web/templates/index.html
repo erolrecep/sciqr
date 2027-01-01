@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SciQR — Scientific QR Code Workbench</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">QR</div>
+      <div>
+        <h1>SciQR Workbench</h1>
+        <p class="subtitle">ISO/IEC 18004 C17 Engine v{{ engine_version }} &middot; Python + Flask</p>
+      </div>
+    </div>
+    <div class="cap-strip">
+      <span>EC-L <strong>{{ capacities.L }}B</strong></span>
+      <span>EC-M <strong>{{ capacities.M }}B</strong></span>
+      <span>EC-Q <strong>{{ capacities.Q }}B</strong></span>
+      <span>EC-H <strong>{{ capacities.H }}B</strong></span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel input-panel">
+      <h2>1. Input Source</h2>
+      <form id="qr-form" action="{{ url_for('form_generate') }}" method="post" enctype="multipart/form-data">
+        <div class="field">
+          <label for="text-input">URL, DOI, or Text Payload</label>
+          <textarea id="text-input" name="text" rows="4"
+            placeholder="https://doi.org/10.1038/s41586-020-2649-2 or paste experimental notes..."></textarea>
+        </div>
+
+        <div class="divider"><span>OR UPLOAD ANY FILE</span></div>
+
+        <div class="field">
+          <label class="dropzone" for="file-input" id="dropzone">
+            <input id="file-input" name="file" type="file"
+              accept=".txt,.csv,.json,.md,.bib,.fasta,.tsv,.url,.webloc,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.svg,text/*,image/*" />
+            <span class="dz-title" id="dz-label">Click or drop a text file or image</span>
+            <span class="dz-hint">Supports .txt, .csv, .json, .fasta, .url, .png, .jpg, .webp, .gif, .bmp, .tiff, .svg (up to 16 MB)</span>
+          </label>
+          <button type="button" class="link-btn hidden" id="clear-file-btn">Clear selected file</button>
+        </div>
+
+        <div class="controls-grid">
+          <div class="field">
+            <label for="ec-select">Error Correction</label>
+            <select id="ec-select" name="ec">
+              <option value="L">L — Low (~7%)</option>
+              <option value="M" selected>M — Medium (~15%)</option>
+              <option value="Q">Q — Quartile (~25%)</option>
+              <option value="H">H — High (~30%)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="mask-select">Mask Pattern</label>
+            <select id="mask-select" name="mask">
+              <option value="auto" selected>Auto-optimal</option>
+              {% for m in range(8) %}
+              <option value="{{ m }}">Mask {{ m }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="image-mode">Image Strategy</label>
+            <select id="image-mode" name="image_mode">
+              <option value="inline" selected>Inline Data URI (auto-compress)</option>
+              <option value="hosted">Hosted Full-Res Link</option>
+              <option value="metadata">Provenance Metadata JSON</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="text-mode">Text File Strategy</label>
+            <select id="text-mode" name="text_mode">
+              <option value="auto" selected>Exact / Auto</option>
+              <option value="hosted">Hosted Full-Res Link</option>
+              <option value="metadata">Provenance Metadata JSON</option>
+              <option value="truncate">Truncate to Fit</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="scale-input">Module Scale (px)</label>
+            <input id="scale-input" name="scale" type="number" min="2" max="32" value="10" />
+          </div>
+
+          <div class="field">
+            <label for="border-input">Quiet Zone (modules)</label>
+            <input id="border-input" name="border" type="number" min="0" max="12" value="4" />
+          </div>
+
+          <div class="field color-field">
+            <label for="fg-input">Foreground</label>
+            <input id="fg-input" name="fg" type="color" value="#000000" />
+          </div>
+
+          <div class="field color-field">
+            <label for="bg-input">Background</label>
+            <input id="bg-input" name="bg" type="color" value="#ffffff" />
+          </div>
+        </div>
+
+        <button type="submit" class="primary-btn" id="generate-btn">Generate QR Code PNG</button>
+      </form>
+
+      <div id="error-box" class="alert error {% if not error %}hidden{% endif %}">
+        {{ error or '' }}
+      </div>
+    </section>
+
+    <section class="panel output-panel">
+      <h2>2. Generated PNG &amp; Diagnostics</h2>
+
+      <div id="empty-state" class="empty-state {% if result %}hidden{% endif %}">
+        <p>Submit a URL, text file, or image to generate a standards-compliant QR code PNG and inspect its ISO/IEC 18004 encoding telemetry.</p>
+      </div>
+
+      <div id="result-area" class="{% if not result %}hidden{% endif %}">
+        <div class="qr-stage">
+          <img id="qr-image" alt="Generated QR Code PNG"
+            src="{{ result.png_data_url if result else '' }}" />
+          <div class="qr-actions">
+            <a id="download-link" class="secondary-btn"
+              href="{{ result.download_url if result else '#' }}" download>Download PNG</a>
+            <a id="open-link" class="secondary-btn"
+              href="{{ result.png_url if result else '#' }}" target="_blank" rel="noopener">Open PNG</a>
+          </div>
+        </div>
+
+        <div id="note-box" class="alert info {% if not (result and result.note) %}hidden{% endif %}">
+          {{ result.note if result else '' }}
+        </div>
+
+        <div class="metrics-grid" id="metrics-grid">
+          <div class="metric"><span>Version / Size</span><strong id="m-version">{{ 'V%d (%dx%d)'|format(result.report.version, result.report.size, result.report.size) if result else '—' }}</strong></div>
+          <div class="metric"><span>EC / Mode</span><strong id="m-ecmode">{{ '%s / %s'|format(result.report.ec_level, result.report.mode) if result else '—' }}</strong></div>
+          <div class="metric"><span>Mask Pattern</span><strong id="m-mask">{{ result.report.mask if result else '—' }}</strong></div>
+          <div class="metric"><span>Codewords</span><strong id="m-cw">{{ '%d + %d = %d'|format(result.report.data_codewords, result.report.ec_codewords, result.report.total_codewords) if result else '—' }}</strong></div>
+          <div class="metric"><span>RS Blocks</span><strong id="m-blocks">{{ result.report.num_blocks if result else '—' }}</strong></div>
+          <div class="metric"><span>Capacity Used</span><strong id="m-cap">{{ '%.1f%%'|format(result.report.capacity_utilization * 100) if result else '—' }}</strong></div>
+          <div class="metric"><span>Dark Ratio</span><strong id="m-dark">{{ '%.1f%%'|format(result.report.dark_ratio * 100) if result else '—' }}</strong></div>
+          <div class="metric"><span>C Encode Time</span><strong id="m-time">{{ '%.1f µs'|format(result.report.encode_time_us) if result else '—' }}</strong></div>
+        </div>
+
+        <div class="detail-box">
+          <div class="detail-row"><span>Input Strategy</span><code id="d-strategy">{{ '%s (%s)'|format(result.input_kind, result.strategy) if result else '' }}</code></div>
+          <div class="detail-row"><span>SHA-256</span><code id="d-sha" class="mono-wrap">{{ result.sha256 if result else '' }}</code></div>
+          <div class="detail-row"><span>Encoded / Original</span><code id="d-bytes">{{ '%d B / %d B'|format(result.encoded_bytes, result.original_bytes) if result else '' }}</code></div>
+          <div class="detail-row {% if not (result and result.hosted_url) %}hidden{% endif %}" id="d-hosted-row">
+            <span>Hosted File URL</span><a id="d-hosted" href="{{ result.hosted_url if result and result.hosted_url else '#' }}" target="_blank" rel="noopener">{{ result.hosted_url if result and result.hosted_url else '' }}</a>
+          </div>
+          <div class="detail-row"><span>Payload Preview</span><pre id="d-preview">{{ result.payload_preview if result else '' }}</pre></div>
+        </div>
+
+        <div class="penalty-section">
+          <h3>ISO/IEC 18004 Mask Penalty Scores (lower is better)</h3>
+          <div class="penalty-bars" id="penalty-bars">
+            {% if result %}
+              {% set max_p = result.report.mask_penalties | max %}
+              {% for p in result.report.mask_penalties %}
+                {% set pct = (p / max_p * 100) if max_p > 0 else 0 %}
+                <div class="bar-row {% if loop.index0 == result.report.mask %}chosen{% endif %}">
+                  <span class="bar-label">M{{ loop.index0 }}</span>
+                  <div class="bar-track"><div class="bar-fill" style="width: {{ '%.1f'|format(pct) }}%"></div></div>
+                  <span class="bar-val">{{ p }}</span>
+                </div>
+              {% endfor %}
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const form = document.getElementById("qr-form");
+      const fileInput = document.getElementById("file-input");
+      const dropzone = document.getElementById("dropzone");
+      const dzLabel = document.getElementById("dz-label");
+      const clearFileBtn = document.getElementById("clear-file-btn");
+      const generateBtn = document.getElementById("generate-btn");
+      const errorBox = document.getElementById("error-box");
+      const emptyState = document.getElementById("empty-state");
+      const resultArea = document.getElementById("result-area");
+      const noteBox = document.getElementById("note-box");
+
+      function updateFileLabel() {
+        const f = fileInput.files && fileInput.files[0];
+        if (f) {
+          dzLabel.textContent = `Selected: ${f.name} (${f.size.toLocaleString()} bytes)`;
+          clearFileBtn.classList.remove("hidden");
+        } else {
+          dzLabel.textContent = "Click or drop a text file or image";
+          clearFileBtn.classList.add("hidden");
+        }
+      }
+
+      fileInput.addEventListener("change", updateFileLabel);
+      clearFileBtn.addEventListener("click", () => {
+        fileInput.value = "";
+        updateFileLabel();
+      });
+
+      ["dragenter", "dragover"].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dropzone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("dragover");
+        });
+      });
+      dropzone.addEventListener("drop", (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          fileInput.files = e.dataTransfer.files;
+          updateFileLabel();
+        }
+      });
+
+      function renderPenalties(penalties, chosen) {
+        const container = document.getElementById("penalty-bars");
+        container.innerHTML = "";
+        const maxP = Math.max(...penalties, 1);
+        penalties.forEach((p, idx) => {
+          const row = document.createElement("div");
+          row.className = "bar-row" + (idx === chosen ? " chosen" : "");
+
+          const label = document.createElement("span");
+          label.className = "bar-label";
+          label.textContent = "M" + idx;
+
+          const track = document.createElement("div");
+          track.className = "bar-track";
+          const fill = document.createElement("div");
+          fill.className = "bar-fill";
+          fill.style.width = ((p / maxP) * 100).toFixed(1) + "%";
+          track.appendChild(fill);
+
+          const val = document.createElement("span");
+          val.className = "bar-val";
+          val.textContent = String(p);
+
+          row.append(label, track, val);
+          container.appendChild(row);
+        });
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorBox.classList.add("hidden");
+        generateBtn.disabled = true;
+        generateBtn.textContent = "Encoding with libsciqr...";
+
+        try {
+          const fd = new FormData(form);
+          const resp = await fetch("/api/generate", { method: "POST", body: fd });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) {
+            throw new Error(data.error || "Failed to generate QR code.");
+          }
+
+          emptyState.classList.add("hidden");
+          resultArea.classList.remove("hidden");
+
+          document.getElementById("qr-image").src = data.png_data_url;
+          document.getElementById("download-link").href = data.download_url;
+          document.getElementById("open-link").href = data.png_url;
+
+          if (data.note) {
+            noteBox.textContent = data.note;
+            noteBox.classList.remove("hidden");
+          } else {
+            noteBox.classList.add("hidden");
+          }
+
+          const r = data.report;
+          document.getElementById("m-version").textContent = `V${r.version} (${r.size}x${r.size})`;
+          document.getElementById("m-ecmode").textContent = `${r.ec_level} / ${r.mode}`;
+          document.getElementById("m-mask").textContent = String(r.mask);
+          document.getElementById("m-cw").textContent = `${r.data_codewords} + ${r.ec_codewords} = ${r.total_codewords}`;
+          document.getElementById("m-blocks").textContent = String(r.num_blocks);
+          document.getElementById("m-cap").textContent = (r.capacity_utilization * 100).toFixed(1) + "%";
+          document.getElementById("m-dark").textContent = (r.dark_ratio * 100).toFixed(1) + "%";
+          document.getElementById("m-time").textContent = `${r.encode_time_us.toFixed(1)} µs`;
+
+          document.getElementById("d-strategy").textContent = `${data.input_kind} (${data.strategy})`;
+          document.getElementById("d-sha").textContent = data.sha256;
+          document.getElementById("d-bytes").textContent = `${data.encoded_bytes.toLocaleString()} B / ${data.original_bytes.toLocaleString()} B`;
+          document.getElementById("d-preview").textContent = data.payload_preview;
+
+          const hostedRow = document.getElementById("d-hosted-row");
+          const hostedLink = document.getElementById("d-hosted");
+          if (data.hosted_url) {
+            hostedLink.href = data.hosted_url;
+            hostedLink.textContent = data.hosted_url;
+            hostedRow.classList.remove("hidden");
+          } else {
+            hostedRow.classList.add("hidden");
+          }
+
+          renderPenalties(r.mask_penalties, r.mask);
+        } catch (err) {
+          errorBox.textContent = err.message;
+          errorBox.classList.remove("hidden");
+        } finally {
+          generateBtn.disabled = false;
+          generateBtn.textContent = "Generate QR Code PNG";
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
